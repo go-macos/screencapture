@@ -227,6 +227,9 @@ func TestSaveFrame(t *testing.T) {
 	if code := saveFrame(&out, &errb, img, filepath.Join(wd, "x.png"), "capture"); code != 1 {
 		t.Errorf("saveFrame into a work tree = %d, want 1", code)
 	}
+	if !strings.Contains(errb.String(), "work tree") {
+		t.Errorf("the refusal is not the work-tree one: %q", errb.String())
+	}
 	if _, err := os.Stat(filepath.Join(wd, "x.png")); err == nil {
 		t.Error("a PNG was written inside the work tree")
 	}
@@ -249,5 +252,17 @@ func TestWriteImageFailures(t *testing.T) {
 	empty := func() (*image.NRGBA, error) { return image.NewNRGBA(image.Rect(0, 0, 0, 0)), nil }
 	if code := writeImage(&out, &errb, empty, filepath.Join(t.TempDir(), "e.png")); code != 1 {
 		t.Errorf("an unencodable image = %d, want 1", code)
+	}
+}
+
+func TestAppWhereCaptureKitIsAbsent(t *testing.T) {
+	seams(t, fakeContent(), nil, &fakeStream{f: validFrame()}, nil)
+	available = func() bool { return false }
+	var out, errb bytes.Buffer
+	if code := run([]string{"-app", "Safari"}, &out, &errb); code != 1 {
+		t.Errorf("exit %d, want 1", code)
+	}
+	if !strings.Contains(errb.String(), "not available") {
+		t.Errorf("stderr: %q", errb.String())
 	}
 }

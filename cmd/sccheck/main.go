@@ -221,11 +221,8 @@ var (
 	available  = screencapture.Available
 	shareable  = screencapture.Shareable
 	openStream = func(ctx context.Context, w screencapture.Window, opt screencapture.Options) (frameStream, error) {
-		s, err := screencapture.CaptureWindow(ctx, w, opt)
-		if err != nil {
-			return nil, err
-		}
-		return s, nil
+		// On error the *Stream is nil and captureApp never touches it.
+		return screencapture.CaptureWindow(ctx, w, opt)
 	}
 )
 
