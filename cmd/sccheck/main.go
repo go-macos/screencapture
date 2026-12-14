@@ -21,6 +21,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"image"
 	"image/png"
 	"io"
 	"os"
@@ -63,7 +64,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	if !screencapture.Available() {
+	if !available() {
 		fmt.Fprintln(stderr, "ScreenCaptureKit is not available on this system")
 		return 1
 	}
@@ -212,12 +213,36 @@ func capture(ctx context.Context, stdout, stderr io.Writer, displayID, windowID 
 	if out == "" {
 		return 0
 	}
-	path, err := resolveOut(out, "capture")
+	return saveFrame(stdout, stderr, last.NRGBA, out, "capture")
+}
+
+// Seams: the whole -app path is exercised in tests without a window server.
+var (
+	available  = screencapture.Available
+	shareable  = screencapture.Shareable
+	openStream = func(ctx context.Context, w screencapture.Window, opt screencapture.Options) (frameStream, error) {
+		s, err := screencapture.CaptureWindow(ctx, w, opt)
+		if err != nil {
+			return nil, err
+		}
+		return s, nil
+	}
+)
+
+// frameStream is the part of *screencapture.Stream that captureApp uses.
+type frameStream interface {
+	WaitFrame(ctx context.Context) (screencapture.Frame, error)
+	Close() error
+}
+
+// saveFrame resolves out (checked, see resolveOut) and writes the frame there.
+func saveFrame(stdout, stderr io.Writer, frame func() (*image.NRGBA, error), out, name string) int {
+	path, err := resolveOut(out, name)
 	if err != nil {
 		fmt.Fprintf(stderr, "\n%v\n", err)
 		return 1
 	}
-	return writeFrame(stdout, stderr, last, path)
+	return writeImage(stdout, stderr, frame, path)
 }
 
 // captureSpec says where a capture may go: durable, and never in a work tree.
@@ -260,10 +285,9 @@ func sanitize(s string) string {
 	}, s)
 }
 
-// writeFrame encodes the frame to a PNG at out (checked by resolveOut when out
-// is set).
-func writeFrame(stdout, stderr io.Writer, last screencapture.Frame, out string) int {
-	img, err := last.NRGBA()
+// writeImage encodes the frame to a PNG at out, an already-resolved path.
+func writeImage(stdout, stderr io.Writer, frame func() (*image.NRGBA, error), out string) int {
+	img, err := frame()
 	if err != nil {
 		fmt.Fprintf(stderr, "\n%v\n", err)
 		return 1
@@ -311,7 +335,7 @@ func captureApp(ctx context.Context, stdout, stderr io.Writer, app, out string, 
 		fmt.Fprintf(stderr, "\n%v\n", err)
 		return 1
 	}
-	content, err := screencapture.Shareable(ctx)
+	content, err := shareable(ctx)
 	if err != nil {
 		fmt.Fprintf(stderr, "\n%v\n", err)
 		return 1
@@ -326,7 +350,7 @@ func captureApp(ctx context.Context, stdout, stderr io.Writer, app, out string, 
 	}
 	w := ws[0]
 	fmt.Fprintf(stdout, "\ncapturing %s (%d window(s) for %q)\n", w, len(ws), app)
-	s, err := screencapture.CaptureWindow(ctx, w, opt)
+	s, err := openStream(ctx, w, opt)
 	if err != nil {
 		fmt.Fprintf(stderr, "\n%v\n", err)
 		return 1
@@ -337,9 +361,5 @@ func captureApp(ctx context.Context, stdout, stderr io.Writer, app, out string, 
 		fmt.Fprintf(stderr, "\nno frame: %v\n", err)
 		return 1
 	}
-	if !f.Valid() {
-		fmt.Fprintln(stderr, "no valid frame was captured")
-		return 1
-	}
-	return writeFrame(stdout, stderr, f, path)
+	return writeImage(stdout, stderr, f.NRGBA, path)
 }

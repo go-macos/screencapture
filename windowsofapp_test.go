@@ -67,3 +67,12 @@ func TestWindowsOfAppExactness(t *testing.T) {
 		t.Error("WindowsOfApp reordered the Content's own windows")
 	}
 }
+
+// An empty query must not match a window whose bundle ID or name is itself
+// empty: without the guard, "" == "" would select every unnamed window.
+func TestWindowsOfAppEmptyQueryMatchesNothing(t *testing.T) {
+	c := &Content{Windows: []Window{{ID: 1}, {ID: 2, AppName: "x"}}}
+	if got := c.WindowsOfApp(""); got != nil {
+		t.Errorf("WindowsOfApp(\"\") = %v, want nil", ids(got))
+	}
+}
