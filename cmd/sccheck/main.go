@@ -361,5 +361,9 @@ func captureApp(ctx context.Context, stdout, stderr io.Writer, app, out string, 
 		fmt.Fprintf(stderr, "\nno frame: %v\n", err)
 		return 1
 	}
+	if !f.Valid() {
+		fmt.Fprintln(stderr, "no valid frame was captured")
+		return 1
+	}
 	return writeImage(stdout, stderr, f.NRGBA, path)
 }

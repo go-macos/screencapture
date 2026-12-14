@@ -204,7 +204,7 @@ func TestAppFailures(t *testing.T) {
 		{"enumeration fails", nil, errors.New("boom-enum"), nil, nil, good, "boom-enum"},
 		{"stream fails", fakeContent(), nil, nil, errors.New("boom-open"), good, "boom-open"},
 		{"no frame", fakeContent(), nil, &fakeStream{err: errors.New("boom-frame")}, nil, good, "boom-frame"},
-		{"invalid frame", fakeContent(), nil, &fakeStream{}, nil, good, "no frame"},
+		{"invalid frame", fakeContent(), nil, &fakeStream{}, nil, good, "no valid frame"},
 		{"output in a work tree", fakeContent(), nil, &fakeStream{f: validFrame()}, nil, filepath.Join(wd, "x.png"), "work tree"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
