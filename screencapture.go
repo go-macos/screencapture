@@ -50,6 +50,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"sort"
+	"strings"
 	"time"
 )
 
@@ -248,6 +250,34 @@ func (c *Content) WindowsOfPID(pid int32) []Window {
 			out = append(out, w)
 		}
 	}
+	return out
+}
+
+// WindowsOfApp returns every window of the application named nameOrBundleID:
+// an exact match on the bundle identifier ("com.apple.Safari") or a
+// case-insensitive match on the application name ("safari"). The main window
+// comes first: a window on the normal application layer (0) that is on screen,
+// then the largest by area. Other windows follow in the same order, so a
+// minimised or off-screen window is a last resort rather than the answer.
+// An empty query matches nothing.
+func (c *Content) WindowsOfApp(nameOrBundleID string) []Window {
+	if nameOrBundleID == "" {
+		return nil
+	}
+	var out []Window
+	for _, w := range c.Windows {
+		if w.BundleID == nameOrBundleID || strings.EqualFold(w.AppName, nameOrBundleID) {
+			out = append(out, w)
+		}
+	}
+	main := func(w Window) bool { return w.Layer == 0 && w.OnScreen }
+	area := func(w Window) float64 { return w.Frame.W * w.Frame.H }
+	sort.SliceStable(out, func(i, j int) bool {
+		if mi, mj := main(out[i]), main(out[j]); mi != mj {
+			return mi
+		}
+		return area(out[i]) > area(out[j])
+	})
 	return out
 }
 

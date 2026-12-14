@@ -5,8 +5,12 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/go-macos/screencapture"
 )
 
 // TestRunRejectsBadFlags proves a usage error exits 2 and says so, on every
@@ -60,5 +64,40 @@ func TestRunOwnEnumeration(t *testing.T) {
 func TestOsExitSeamIsWired(t *testing.T) {
 	if osExit == nil {
 		t.Fatal("the osExit seam is nil")
+	}
+}
+
+func TestResolveOutRefusesTheWorkTree(t *testing.T) {
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := resolveOut(filepath.Join(wd, "x.png"), "Safari"); err == nil {
+		t.Errorf("resolveOut inside the work tree = %q, want a refusal", got)
+	}
+	got, err := resolveOut("", "com.apple.Safari")
+	if err != nil {
+		t.Fatalf("default output refused: %v", err)
+	}
+	if filepath.Base(got) != "com.apple.Safari.png" || !filepath.IsAbs(got) {
+		t.Errorf("default output = %q", got)
+	}
+}
+
+func TestSanitize(t *testing.T) {
+	if got := sanitize("My App/../x"); got != "My_App_.._x" {
+		t.Errorf("sanitize = %q", got)
+	}
+}
+
+func TestAppCandidates(t *testing.T) {
+	c := &screencapture.Content{Windows: []screencapture.Window{
+		{AppName: "Safari", BundleID: "com.apple.Safari"},
+		{AppName: "Safari", BundleID: "com.apple.Safari"},
+		{AppName: "Finder", BundleID: "com.apple.finder"},
+	}}
+	got := appCandidates(c)
+	if len(got) != 2 || got[0] != "Finder (com.apple.finder)" {
+		t.Errorf("appCandidates = %v", got)
 	}
 }
