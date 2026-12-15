@@ -37,6 +37,29 @@ func equalIDs(a, b []uint32) bool {
 	return true
 }
 
+// A zero-area window can never be captured, so it must not outrank a real one.
+func TestWindowsOfAppZeroAreaIsNotMain(t *testing.T) {
+	c := &Content{Windows: []Window{
+		{ID: 1, AppName: "X", Layer: 0, OnScreen: true},
+		{ID: 2, AppName: "X", Layer: 0, OnScreen: false, Frame: Rect{W: 50, H: 50}},
+	}}
+	if got := ids(c.WindowsOfApp("X")); !equalIDs(got, []uint32{2, 1}) {
+		t.Errorf("order = %v, want [2 1]", got)
+	}
+}
+
+// Equal windows keep the order the system listed them in.
+func TestWindowsOfAppTiesKeepListOrder(t *testing.T) {
+	r := Rect{W: 10, H: 10}
+	c := &Content{Windows: []Window{
+		{ID: 5, AppName: "X", OnScreen: true, Frame: r},
+		{ID: 4, AppName: "X", OnScreen: true, Frame: r},
+	}}
+	if got := ids(c.WindowsOfApp("X")); !equalIDs(got, []uint32{5, 4}) {
+		t.Errorf("order = %v, want [5 4]", got)
+	}
+}
+
 func TestWindowsOfApp(t *testing.T) {
 	c := syntheticApps()
 	// Main window first: layer 0 + on screen + largest (3, then 2); then the

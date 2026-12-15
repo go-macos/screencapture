@@ -270,7 +270,8 @@ func (c *Content) WindowsOfApp(nameOrBundleID string) []Window {
 			out = append(out, w)
 		}
 	}
-	main := func(w Window) bool { return w.Layer == 0 && w.OnScreen }
+	// A zero-area window cannot be captured, so it is never the main one.
+	main := func(w Window) bool { return w.Layer == 0 && w.OnScreen && w.Frame.W*w.Frame.H > 0 }
 	area := func(w Window) float64 { return w.Frame.W * w.Frame.H }
 	sort.SliceStable(out, func(i, j int) bool {
 		if mi, mj := main(out[i]), main(out[j]); mi != mj {

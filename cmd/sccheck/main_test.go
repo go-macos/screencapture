@@ -122,6 +122,7 @@ func validFrame() screencapture.Frame {
 
 func fakeContent() *screencapture.Content {
 	return &screencapture.Content{Windows: []screencapture.Window{
+		{ID: 9, AppName: "Safari", BundleID: "com.apple.Safari", OnScreen: false, Frame: screencapture.Rect{W: 99, H: 99}},
 		{ID: 7, AppName: "Safari", BundleID: "com.apple.Safari", OnScreen: true, Frame: screencapture.Rect{W: 10, H: 10}},
 		{ID: 8, AppName: "Finder", BundleID: "com.apple.finder", OnScreen: true},
 	}}
@@ -186,6 +187,36 @@ func TestAppUnknownListsCandidates(t *testing.T) {
 		if !strings.Contains(errb.String(), want) {
 			t.Errorf("stderr lacks %q: %q", want, errb.String())
 		}
+	}
+}
+
+func TestAppUnknownCreatesNoDirectory(t *testing.T) {
+	seams(t, fakeContent(), nil, &fakeStream{}, nil)
+	dir := filepath.Join(t.TempDir(), "fresh")
+	var out, errb bytes.Buffer
+	if code := run([]string{"-app", "Nope", "-out", filepath.Join(dir, "n.png")}, &out, &errb); code != 1 {
+		t.Fatalf("exit %d, want 1", code)
+	}
+	if _, err := os.Stat(dir); err == nil {
+		t.Error("an unknown application left its output directory behind")
+	}
+}
+
+func TestResolveOutRefusesALeafSymlink(t *testing.T) {
+	d := t.TempDir()
+	target := filepath.Join(d, "real.png")
+	link := filepath.Join(d, "link.png")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skip(err)
+	}
+	if _, err := resolveOut(link, "x"); err == nil || !strings.Contains(err.Error(), "symlink") {
+		t.Errorf("resolveOut through a symlink: %v", err)
+	}
+}
+
+func TestPrintable(t *testing.T) {
+	if got := printable("a\x1b[31mb\n"); got != "a?[31mb?" {
+		t.Errorf("printable = %q", got)
 	}
 }
 

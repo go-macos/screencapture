@@ -8,9 +8,9 @@
 //	sccheck                          # permission, displays, window count
 //	sccheck -windows                 # the full window list
 //	sccheck -request                 # ask the system for the permission
-//	sccheck -display 1 -n 30 -o d.png
-//	sccheck -window 1234 -n 30 -o w.png
-//	sccheck -app Safari -out s.png   # main window of an app, by name or bundle ID
+//	sccheck -display 1 -n 30 -o ~/Library/Application\ Support/shots/d.png
+//	sccheck -window 1234 -n 30 -o ~/Library/Application\ Support/shots/w.png
+//	sccheck -app Safari -out ~/Library/Application\ Support/shots/s.png   # main window of an app, by name or bundle ID
 //
 // A capture run reports the frames it actually received, the rate it achieved
 // and the milliseconds per frame, and writes the last frame to a PNG.
@@ -29,6 +29,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/go-appdirs/outdir"
 	"github.com/go-macos/screencapture"
@@ -268,7 +269,13 @@ func resolveOut(out, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, filepath.Base(out)), nil
+	path := filepath.Join(dir, filepath.Base(out))
+	// os.Create follows a symlink at the leaf, which could point into a work
+	// tree the directory check never saw.
+	if fi, err := os.Lstat(path); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("refusing to write through the symlink %s", path)
+	}
+	return path, nil
 }
 
 // sanitize keeps an application name usable as a file name.
@@ -307,13 +314,24 @@ func writeImage(stdout, stderr io.Writer, frame func() (*image.NRGBA, error), ou
 	return 0
 }
 
+// printable replaces control characters, so an application name cannot inject
+// terminal escape sequences into the candidate list.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return '?'
+		}
+		return r
+	}, s)
+}
+
 // appCandidates lists the applications that own a window, as "name (bundle)",
 // sorted, so a failed lookup tells the user what they could have typed.
 func appCandidates(c *screencapture.Content) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, w := range c.Windows {
-		s := fmt.Sprintf("%s (%s)", w.AppName, w.BundleID)
+		s := fmt.Sprintf("%s (%s)", printable(w.AppName), printable(w.BundleID))
 		if !seen[s] {
 			seen[s] = true
 			out = append(out, s)
@@ -327,11 +345,6 @@ func appCandidates(c *screencapture.Content) []string {
 // (ScreenCaptureKit captures a window even when others cover it), and writes
 // it to a PNG. It only reads: the application is never focused or raised.
 func captureApp(ctx context.Context, stdout, stderr io.Writer, app, out string, opt screencapture.Options) int {
-	path, err := resolveOut(out, app)
-	if err != nil {
-		fmt.Fprintf(stderr, "\n%v\n", err)
-		return 1
-	}
 	content, err := shareable(ctx)
 	if err != nil {
 		fmt.Fprintf(stderr, "\n%v\n", err)
@@ -343,6 +356,12 @@ func captureApp(ctx context.Context, stdout, stderr io.Writer, app, out string, 
 		for _, c := range appCandidates(content) {
 			fmt.Fprintf(stderr, "  %s\n", c)
 		}
+		return 1
+	}
+	// Resolved after the lookup so an unknown application leaves no directory.
+	path, err := resolveOut(out, app)
+	if err != nil {
+		fmt.Fprintf(stderr, "\n%v\n", err)
 		return 1
 	}
 	w := ws[0]
