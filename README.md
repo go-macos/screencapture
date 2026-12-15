@@ -165,7 +165,22 @@ go run ./cmd/sccheck -windows
 go run ./cmd/sccheck -request
 
 # Capture 30 frames of the main display and save the last one.
-go run ./cmd/sccheck -n 30 -o /tmp/display.png
+go run ./cmd/sccheck -n 30 -o ~/Library/Application\ Support/shots/display.png
+
+# Capture the main window of an APPLICATION, by name (case-insensitive) or exact
+# bundle ID -- even when other windows cover it (ScreenCaptureKit captures the
+# window itself, not the screen region). Read-only: the app is never raised.
+# With no -out/-o the PNG goes to the default capture directory (below). An
+# unknown app exits 1 and lists the applications that do have windows.
+go run ./cmd/sccheck -app Safari
+go run ./cmd/sccheck -app com.apple.Safari -out ~/Library/Application\ Support/shots/safari.png
+```
+
+In Go, `(*Content).WindowsOfApp("Safari")` (or `"com.apple.Safari"`) returns the
+application's windows, main window first (layer 0, on screen, then largest
+area); pass the first to `CaptureWindow`.
+
+```sh
 
 # The unit suite: no display, no permission, runs anywhere.
 CGO_ENABLED=0 go test ./...
